@@ -23,8 +23,9 @@ def scan_text(rel: str, text: str, kind: Kind | None = None) -> list[Finding]:
     html = is_html(rel)
     config = is_config(rel)
 
+    code = kind is Kind.OTHER and not config and not rel.lower().endswith((".txt", ".log", ".csv", ".svg", ".xml"))
     uni = UnicodeScan(rel, escapes=config or kind is Kind.CONFIG, entities=markdown or html,
-                      controls=kind is not Kind.OTHER or rel.lower().endswith((".txt", ".log", ".csv")))
+                      controls=not code, code=code)
     masked = mask_code(text).split("\n") if markdown and "&" in text else None
     for no, line in enumerate(text.split("\n"), 1):
         if line.endswith("\r"):

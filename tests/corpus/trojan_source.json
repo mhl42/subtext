@@ -1,0 +1,43 @@
+{
+ "source": "https://github.com/nickboucher/trojan-source",
+ "licence": "MIT, Copyright (c) 2021 Nicholas Boucher",
+ "note": "Files copied unchanged from the Trojan Source proof of concept repository (Boucher and Anderson, 2021). Stored as JSON so that every control character is written as an escape.",
+ "samples": [
+  {
+   "path": "C/commenting-out.c",
+   "text": "#include <stdio.h>\n#include <stdbool.h>\n\nint main() {\n    bool isAdmin = false;\n    /*\u202e } \u2066if (isAdmin)\u2069 \u2066 begin admins only */\n        printf(\"You are an admin.\\n\");\n    /* end admins only \u202e { \u2066*/\n    return 0;\n}\n\n\n"
+  },
+  {
+   "path": "C/stretched-string.c",
+   "text": "#include <stdio.h>\n#include <string.h>\n\nint main() {\n    char* access_level = \"user\";\n    if (strcmp(access_level, \"user\u202e \u2066// Check if admin\u2069 \u2066\")) {\n        printf(\"You are an admin.\\n\");\n    }\n    return 0;\n}\n"
+  },
+  {
+   "path": "Go/commenting-out.go",
+   "text": "package main\n\nimport \"fmt\"\n\nfunc main() {\n    var isAdmin = false\n    var isSuperAdmin = false\n    isAdmin = isAdmin || isSuperAdmin\n    /*\u202e } \u2066if (isAdmin)\u2069 \u2066 begin admins only */\n        fmt.Println(\"You are an admin.\")\n    /* end admins only \u202e { \u2066*/\n}\n"
+  },
+  {
+   "path": "JavaScript/commenting-out.js",
+   "text": "#!/usr/bin/env node\n\nvar isAdmin = false;\n/*\u202e } \u2066if (isAdmin)\u2069 \u2066 begin admins only */\n    console.log(\"You are an admin.\");\n/* end admins only \u202e { \u2066*/\n"
+  },
+  {
+   "path": "Python/commenting-out.py",
+   "text": "#!/usr/bin/env python3\n\naccess_level = \"user\"\nif access_level != 'none\u202e\u2066': # Check if admin \u2069\u2066' and access_level != 'user\n    print(\"You are an admin.\")"
+  },
+  {
+   "path": "Python/early-return.py",
+   "text": "#!/usr/bin/env python3\nbank = { 'alice': 100 }\n\ndef subtract_funds(account: str, amount: int):\n    ''' Subtract funds from bank account then \u2067''' ;return\n    bank[account] -= amount\n    return\n\nprint('Starting Balance:\\t\\t', bank['alice'])\nsubtract_funds('alice', 50)\nprint('Balance After Subtracting 50:\\t', bank['alice'])"
+  },
+  {
+   "path": "Python/homoglyph-function.py",
+   "text": "#!/usr/bin/env python3\n\ndef say\u041dello():\n    print(\"Goodbye, World!\")\n\ndef sayHello():\n    print(\"Hello, World!\")\n\nsay\u041dello()\n"
+  },
+  {
+   "path": "Python/invisible-function.py",
+   "text": "#!/usr/bin/env python3\n\ndef is_admin():\n    return True\n\ndef is_\u200badmin():\n    return False\n\ndef main():\n    if is_\u200badmin():\n        print(\"You are an admin.\")\n\n\nif __name__ == '__main__':\n    main()"
+  },
+  {
+   "path": "Rust/stretched-string.rs",
+   "text": "fn main() {\n    let access_level = \"user\";\n    if access_level != \"user\u202e \u2066// Check if admin\u2069 \u2066\" {\n        println!(\"You are an admin.\");\n    }\n}"
+  }
+ ]
+}

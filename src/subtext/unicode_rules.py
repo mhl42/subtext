@@ -15,6 +15,7 @@ ZERO_WIDTH = {
     0x200B, 0x200C, 0x200D, 0x200E, 0x200F, 0x2060, 0x2061, 0x2062, 0x2063, 0x2064,
     0xFEFF, 0x180E, 0x115F, 0x1160, 0x3164, 0xFFA0, 0x034F, 0x061C,
 }
+SCATTER_THRESHOLD = 6  # this many single invisible characters on one line is deliberate
 RUN_THRESHOLD = 8  # this many invisible characters in a row is treated as a payload
 
 SUSPECT = re.compile(
@@ -107,22 +108,75 @@ def _decode_vs(chars: str) -> str:
     return text if mostly_text(text) else ""
 
 
+def _ascii_text(text: str) -> bool:
+    return mostly_text(text) and all(32 <= ord(ch) < 127 or ch in "\n\t" for ch in text)
+
+
 def _decode_binary(chars: str) -> str:
-    """Try to read a run of two alternating invisible characters as 8-bit ASCII."""
-    common = [c for c, _ in Counter(chars).most_common(2)]
+    """Read a run of two invisible characters as bits. A third character, if any, is a space.
+
+    Covers plain two-symbol binary and the "sneaky bits" scheme, which writes spaces as a
+    separate character between the bytes.
+    """
+    common = [c for c, _ in Counter(chars).most_common(3)]
     if len(common) < 2:
         return ""
-    bits_src = [c for c in chars if c in common]
-    for zero, one in (common, common[::-1]):
-        bits = "".join("0" if c == zero else "1" for c in bits_src)
-        for width in (8, 7):
-            usable = len(bits) - len(bits) % width
-            if usable < width * 4:
-                continue
-            text = "".join(chr(int(bits[i:i + width], 2)) for i in range(0, usable, width))
-            if mostly_text(text) and all(32 <= ord(ch) < 127 or ch in "\n\t" for ch in text):
-                return text
+    for pair in ((0, 1), (0, 2), (1, 2)):
+        if max(pair) >= len(common):
+            continue
+        symbols = {common[pair[0]], common[pair[1]]}
+        groups = re.split("[^" + "".join(re.escape(c) for c in symbols) + "]+", chars)
+        for zero, one in ((common[pair[0]], common[pair[1]]), (common[pair[1]], common[pair[0]])):
+            for width in (8, 7):
+                words = []
+                for group in groups:
+                    bits = "".join("0" if c == zero else "1" for c in group)
+                    usable = len(bits) - len(bits) % width
+                    words.append("".join(chr(int(bits[i:i + width], 2)) for i in range(0, usable, width)))
+                words = [w for w in words if w]
+                # A separator after every byte marks byte ends. A separator between longer groups is a space.
+                text = ("" if words and all(len(w) == 1 for w in words) else " ").join(words)
+                if len(text) >= 4 and _ascii_text(text):
+                    return text
     return ""
+
+
+# Digit alphabets used by published zero-width tools, in the tools' own order.
+_ZWSP_STEG_3 = "\u200b\u200c\u200d"
+_ZWSP_STEG_5 = "\u200b\u200c\u200d\u200e\u200f"
+_ZERO_WIDTH_LIB = "\u200e\u200f\u200c\u200d\ufeff"
+
+
+def _decode_base(chars: str) -> str:
+    """Read a run as base-3 or base-5 digits, the way common zero-width tools write them."""
+    # zwsp-steg: fixed-width groups, 11 digits in base 3 or 7 digits in base 5.
+    for alphabet, width in ((_ZWSP_STEG_3, 11), (_ZWSP_STEG_5, 7)):
+        if set(chars) <= set(alphabet) and len(chars) >= width * 4 and len(chars) % width == 0:
+            try:
+                text = "".join(
+                    chr(int("".join(str(alphabet.index(c)) for c in chars[i:i + width]), len(alphabet)))
+                    for i in range(0, len(chars), width)
+                )
+            except (ValueError, OverflowError):
+                text = ""
+            if mostly_text(text):
+                return text
+    # zero-width-lib: base-5 digits per character, separated by zero width spaces.
+    if "\u200b" in chars and set(chars) <= set(_ZERO_WIDTH_LIB + "\u200b"):
+        try:
+            text = "".join(
+                chr(int("".join(str(_ZERO_WIDTH_LIB.index(c)) for c in group), 5))
+                for group in chars.split("\u200b") if group
+            )
+        except (ValueError, OverflowError):
+            text = ""
+        if mostly_text(text):
+            return text
+    return ""
+
+
+def _decode_run(chars: str) -> str:
+    return _decode_base(chars) or _decode_binary(chars)
 
 
 def _is_emoji(ch: str) -> bool:
@@ -149,17 +203,24 @@ def _legitimate(ch: str, before: str, after: str) -> bool:
     return False
 
 
+def _word_char(ch: str) -> bool:
+    return bool(ch) and ch.isascii() and (ch.isalnum() or ch == "_")
+
+
 class UnicodeScan:
     """Collects findings for one file. Call line() for each line, then finish()."""
 
-    def __init__(self, path: str, escapes: bool = False, entities: bool = False, controls: bool = True):
+    def __init__(self, path: str, escapes: bool = False, entities: bool = False, controls: bool = True,
+                 code: bool = False):
         self.controls = controls
+        self.code = code
         self.path = path
         self.escapes = escapes
         self.entities = entities
         self.findings: list[Finding] = []
         self._loose: Counter[str] = Counter()
         self._loose_lines: list[int] = []
+        self._in_word = False
         self._ctrl: Counter[str] = Counter()
         self._ctrl_lines: list[int] = []
         self._ctrl_hides = False
@@ -170,6 +231,7 @@ class UnicodeScan:
             text = " " + text[1:]  # a byte order mark at the start of a file is normal
         note = " The characters are written as escapes or entities, so they appear once the file is parsed." if escaped else ""
         bidi: list[str] = []
+        line_loose = 0
         for m in SUSPECT.finditer(text):
             run = m.group(0)
             col = m.start() + 1
@@ -195,6 +257,9 @@ class UnicodeScan:
                 if loose:
                     self._loose.update(char_name(c) for c in loose)
                     self._loose_lines.append(no)
+                    if _word_char(before) and _word_char(after):
+                        line_loose += len(loose)
+                        self._in_word = True
 
             ctrl = [c for c in run if _is_ctrl(ord(c))] if self.controls else []
             if ctrl:
@@ -204,6 +269,18 @@ class UnicodeScan:
                 tail = text[m.end():m.end() + 6]
                 if "\x08" in ctrl or "\r" in ctrl or ("\x1b" in ctrl and re.match(r"\[(?:8m|[0-9;]*[ABCDHJKf])", tail)):
                     self._ctrl_hides = True
+        if line_loose >= SCATTER_THRESHOLD:
+            # Many single invisible characters on one line: a word split up so that a filter, a search or a
+            # reviewer's eye does not match it. Show the line with them removed.
+            joined = "".join(c for c in text if ord(c) not in ZERO_WIDTH)
+            found = cues(joined)
+            self.findings.append(Finding(
+                "ST003", Severity.HIGH if found else Severity.MEDIUM, self.path, no,
+                f"{line_loose} invisible characters scattered through one line",
+                "Single invisible characters between letters stop a filter or a search from matching the words. "
+                "The line is shown with them removed." + (f" The text {describe(found)}." if found else "") + note,
+                visible(joined), 0, line_loose,
+            ))
         if bidi:
             names = ", ".join(sorted({char_name(c) for c in bidi}))
             self.findings.append(Finding(
@@ -238,13 +315,13 @@ class UnicodeScan:
         ))
 
     def _run(self, no: int, col: int, zw: str, note: str) -> None:
-        decoded = _decode_binary(zw)
+        decoded = _decode_run(zw)
         names = ", ".join(sorted({char_name(c) for c in zw}))
         self.findings.append(Finding(
             "ST003", Severity.CRITICAL if decoded else Severity.HIGH, self.path, no,
             f"Hidden message in {len(zw)} invisible characters" if decoded else f"Run of {len(zw)} invisible characters",
             f"Made of: {names}. A run this long is not a typing accident"
-            + (" and it decodes as binary text." if decoded else ". subtext could not decode it, which does not mean it is empty.") + note,
+            + (" and it decodes as text." if decoded else ". subtext could not decode it, which does not mean it is empty.") + note,
             visible(decoded), col, len(zw),
         ))
 
@@ -253,10 +330,14 @@ class UnicodeScan:
             total = sum(self._loose.values())
             lines = sorted(set(self._loose_lines))
             names = ", ".join(f"{n} x {c}" for n, c in sorted(self._loose.items()))
+            in_name = self.code and self._in_word
             self.findings.append(Finding(
-                "ST003", Severity.LOW, self.path, lines[0],
-                f"{plural(total, 'invisible character')} on {plural(len(lines), 'line')}",
-                f"{names}. Lines: {_lines(lines)}. Often left by copy and paste. Also used to split a word so a filter misses it.",
+                "ST003", Severity.MEDIUM if in_name else Severity.LOW, self.path, lines[0],
+                f"{plural(total, 'invisible character')} on {plural(len(lines), 'line')}"
+                + (" of source code, inside a name" if in_name else ""),
+                f"{names}. Lines: {_lines(lines)}. "
+                + ("In code, an invisible character makes two names that look the same different to the compiler."
+                   if in_name else "Often left by copy and paste. Also used to split a word so a filter misses it."),
                 "", 0, total,
             ))
         if self._ctrl:

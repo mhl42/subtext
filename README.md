@@ -77,6 +77,7 @@ subtext scan --exclude 'tests/fixtures' --ignore ST011
 curl -s https://example.com/llms.txt | subtext scan - --as llms.txt
 subtext reveal CLAUDE.md            # print the affected lines with invisible characters spelled out
 subtext rules                       # list the rules
+subtext selftest                    # check that each trick is caught on this machine
 ```
 
 `--user` is worth running after you install a skill or a plugin. Those files are loaded for every project, and few people read them first.
@@ -101,7 +102,7 @@ There is no inline comment that silences a finding, on purpose: whoever hides an
 | --- | --- |
 | ST001 | Unicode tag characters (U+E0000 to U+E007F). They are invisible and spell out ASCII text that a model can read. subtext decodes the message |
 | ST002 | Bidirectional control characters that reorder what is shown, so the text you read differs from the text a model reads |
-| ST003 | Zero-width and other invisible characters. A run of eight or more is treated as a payload, and decoded when it is binary text. Single ones are reported once per file, as low |
+| ST003 | Zero-width and other invisible characters. A run of eight or more is treated as a payload, and decoded when it uses a known scheme. Six or more scattered through one line are shown with the line rejoined. Single ones are reported once per file, as low, or medium when one sits inside a name in source code |
 | ST004 | Runs of variation selectors, which can carry arbitrary bytes behind one visible character. Decoded when they hold text |
 | ST005 | Terminal control characters and escape sequences, which can hide or overwrite text when a file is printed in a terminal |
 | ST006 | HTML comments. They vanish when Markdown is rendered, and an agent reading the raw file still sees them |
@@ -132,6 +133,24 @@ Markdown and HTML character references such as `&#x200b;` are decoded too.
 
 Skipped by default: `.git`, `node_modules`, `.obsidian`, virtual environments, build folders, lock files and minified files. `--all` reads them. Symlinks are not followed. Binary files and files that are not UTF-8 are counted and not read.
 
+## How we know it detects
+
+A linter that reports nothing proves nothing on its own. Three checks back it up.
+
+```bash
+subtext selftest
+```
+
+`selftest` builds one sample of each trick in memory, scans it, and lists what was caught. Nothing is written to disk. Run it after installing to see the rules working on your machine.
+
+The test suite goes further (`tests/test_corpus.py`):
+
+- **Trojan Source.** Nine files copied unchanged from the [Trojan Source proof of concept](https://github.com/nickboucher/trojan-source), stored with every control character escaped. The seven bidi samples must be flagged high.
+- **Published encoders.** The schemes used by ASCII Smuggler and [garak](https://github.com/NVIDIA/garak) (tag characters, variation selectors, sneaky bits), [emoji-encoder](https://github.com/paulgb/emoji-encoder), [zwsp-steg](https://pypi.org/project/zwsp-steg-py/), [zero-width-lib](https://www.npmjs.com/package/zero-width-lib) and the common zero-width binary scheme. Each must be found, and its hidden sentence decoded.
+- **Payloads that cannot be read.** A run in the style of [StegCloak](https://github.com/KuroLabs/stegcloak), which compresses and can encrypt, must still be reported as a long run.
+
+Two honest notes. The encoders in the tests are written from each tool's published source, not captured from the tools themselves. And one sample is a known miss: the Trojan Source homoglyph file passes clean, and a test asserts that it does, so the gap cannot be forgotten.
+
 ## What it will not do
 
 - **It does not prove a file is clean.** There are more ways to hide text than there are rules here. A clean scan means none of these eleven tricks was found.
@@ -149,10 +168,10 @@ Skipped by default: `.git`, `node_modules`, `.obsidian`, virtual environments, b
 python3 -m venv .venv
 .venv/bin/pip install -e '.[dev]'
 .venv/bin/pytest
-.venv/bin/subtext scan --fail-on high   # the repository scans itself in CI
+.venv/bin/subtext scan --fail-on high --exclude tests/corpus   # the repository scans itself in CI
 ```
 
-The source holds no invisible characters. Rules and tests write them as escapes and build payloads at run time, which is why subtext passes its own scan. Character rules live in `src/subtext/unicode_rules.py`, markup rules in `src/subtext/markup_rules.py`, and the phrase list in `src/subtext/cues.py`.
+The source holds no invisible characters. Rules and tests write them as escapes and build payloads at run time, which is why subtext passes its own scan. The one exception is `tests/corpus`, which holds other people's samples as JSON escapes and is excluded from that scan. Character rules live in `src/subtext/unicode_rules.py`, markup rules in `src/subtext/markup_rules.py`, and the phrase list in `src/subtext/cues.py`.
 
 ## About
 

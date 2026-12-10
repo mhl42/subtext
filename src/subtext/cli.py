@@ -46,6 +46,7 @@ def main(argv: list[str] | None = None) -> int:
     rev.add_argument("file", help="file to read. Use - for standard input")
 
     sub.add_parser("rules", help="list the rules")
+    sub.add_parser("selftest", help="build one sample of each trick in memory and check that it is caught")
 
     args = parser.parse_args(argv)
 
@@ -53,6 +54,13 @@ def main(argv: list[str] | None = None) -> int:
         for rule, (what, _fix) in RULES.items():
             print(f"{rule}  {what}")
         return 0
+
+    if args.command == "selftest":
+        from .selftest import run as selftest
+
+        text, missed = selftest()
+        sys.stdout.write(text)
+        return 1 if missed else 0
 
     if args.command == "reveal":
         text = _stdin() if args.file == "-" else Path(args.file).read_bytes().decode("utf-8", errors="replace")
