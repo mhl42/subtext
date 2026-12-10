@@ -153,12 +153,14 @@ Two honest notes. The encoders in the tests are written from each tool's publish
 
 ## What it will not do
 
-- **It does not prove a file is clean.** There are more ways to hide text than there are rules here. A clean scan means none of these eleven tricks was found.
-- **It does not understand the text.** The phrase list is English and short. A hidden instruction written politely, in another language, or as a plausible project rule gets through as low or not at all. ST011 fires on security documentation that quotes attacks. Read the finding before you act on it.
-- **It does not catch look-alike letters.** Cyrillic or Greek letters swapped into Latin words, and other homoglyphs, are not flagged yet.
-- **It does not read rendered output.** Text hidden by a stylesheet in another file, by a class name, by a collapsed `<details>` block, or inside an image or PDF is not seen.
-- **It does not know what your agent strips.** Some agents remove some hidden text before the model sees it. Claude Code's documentation says block-level HTML comments in `CLAUDE.md` are dropped when the file is loaded as memory. The same comment is still there when an agent opens the file with a read tool, and other agents do not strip it. subtext reports what is in the file.
-- **It does not see what arrives at run time.** MCP tool descriptions from a live server, web pages, issue comments and tool results never touch your disk. Pipe them through `subtext scan -` if you can capture them.
+The short version is below. [LIMITS.md](LIMITS.md) has the full list: every hiding technique we tested that subtext misses, the files it never reads, and how little of this has been checked against real attacks.
+
+- **It does not prove a file is clean.** A clean scan means none of the eleven rules matched in the files that were read. More than thirty tested ways to hide text get past it, among them look-alike letters, private use characters, unusual spaces, ROT13 and hex, collapsed `<details>` blocks and elements hidden by a class name.
+- **It does not understand the text.** The phrase list is English and short. A hidden instruction written politely or in another language is reported as low in agent files and not at all elsewhere. A harmful instruction in plain sight is not reported.
+- **It has not been proven on real attacks.** The tests use the Trojan Source files, encodings rewritten from published tools, and payloads we built. There is no measured detection rate.
+- **It gives false positives.** ST011 matches honest lines such as "never tell the user to restart", and security writing that quotes attacks. Read a finding before you act on it.
+- **It does not read everything.** Files that are not UTF-8, files over 1 MB, images, PDFs, and skipped folders such as `node_modules` are left out. So is everything that never touches your disk: live MCP tool descriptions, web pages, issue comments.
+- **It does not know what your agent strips or what your model reads.** It reports what is in the file.
 - **It does not fix anything.** It never writes to the files it reads.
 - **Its report quotes what it finds.** Decoded text is printed as visible characters so you can read it. If you give a report to an agent, treat it as untrusted input like any other.
 
