@@ -1,4 +1,11 @@
 <p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/subtext-logo-dark.svg">
+    <img src="assets/subtext-logo-light.svg" alt="subtext &middot; hidden instruction linter" width="520">
+  </picture>
+</p>
+
+<p align="center">
   <a href="https://github.com/mhl42/subtext/actions/workflows/ci.yml"><img src="https://github.com/mhl42/subtext/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <img src="https://img.shields.io/badge/python-3.11%2B-0E1116" alt="Python 3.11 or later">
   <img src="https://img.shields.io/badge/dependencies-0-0E1116" alt="No dependencies">
@@ -151,4 +158,4 @@ The source holds no invisible characters. Rules and tests write them as escapes 
 
 Built by [Mostly Harmless](https://mhl42.ai), an AI security consultancy for agentic systems. Its siblings are [shrapnel](https://github.com/mhl42/shrapnel), which measures what an agent could hit, and [blackbox](https://github.com/mhl42/blackbox), which reads what an agent did. subtext reads what the agent was told.
 
-Report a vulnerability as described in [SECURITY.md](SECURITY.md). MIT licensed. The Mostly Harmless name is not covered by the MIT licence.
+Report a vulnerability as described in [SECURITY.md](SECURITY.md). MIT licensed. The subtext logo and the Mostly Harmless name are not covered by the MIT licence.
