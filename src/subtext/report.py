@@ -23,6 +23,10 @@ def _skipped(report: Report) -> str:
         parts.append(f"{report.skipped_large} over 1 MB")
     if report.skipped_unreadable:
         parts.append(f"{report.skipped_unreadable} unreadable")
+    if report.skipped_folders:
+        names = sorted(set(report.skipped_folders))
+        shown = ", ".join(names[:4]) + (f" and {len(names) - 4} more" if len(names) > 4 else "")
+        parts.append(f"{plural(len(names), 'folder')} skipped by default ({shown}; --all reads them)")
     return ", ".join(parts)
 
 

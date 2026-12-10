@@ -6,8 +6,9 @@ import os
 from pathlib import Path
 
 from . import __version__
+from .extra_chars import ExtraScan, scan_trailing
 from .files import USER_PATHS, classify, is_config, is_html, is_markdown, read_text, walk
-from .markup_rules import mask_code, scan_base64, scan_markup
+from .markup_rules import mask_code, scan_base64, scan_markup, scan_phrases
 from .model import FileResult, Finding, Kind, Report, Severity
 from .unicode_rules import UnicodeScan
 
@@ -23,7 +24,9 @@ def scan_text(rel: str, text: str, kind: Kind | None = None) -> list[Finding]:
     html = is_html(rel)
     config = is_config(rel)
 
-    uni = UnicodeScan(rel, escapes=config or kind is Kind.CONFIG, entities=markdown or html)
+    code = kind is Kind.OTHER and not config and not rel.lower().endswith((".txt", ".log", ".csv", ".svg", ".xml"))
+    uni = UnicodeScan(rel, escapes=config or kind is Kind.CONFIG, entities=markdown or html,
+                      controls=not code and chr(0xFFFD) not in text, code=code)
     masked = mask_code(text).split("\n") if markdown and "&" in text else None
     for no, line in enumerate(text.split("\n"), 1):
         if line.endswith("\r"):
@@ -31,7 +34,17 @@ def scan_text(rel: str, text: str, kind: Kind | None = None) -> list[Finding]:
         if not line.isascii() or "\\" in line or "&" in line or not line.isprintable():
             uni.line(no, line, masked[no - 1] if masked and not config else None)
     findings = uni.finish()
-    findings += scan_markup(rel, kind, text, markdown, html)
+    extra = ExtraScan(rel, code)
+    for no, line in enumerate(text.split("\n"), 1):
+        if not line.isascii():
+            extra.line(no, line)
+    findings += extra.finish()
+    if not code:
+        findings += scan_trailing(rel, text)
+    findings += scan_markup(rel, kind, text, markdown, html, svg=rel.lower().endswith(".svg"))
+    if kind is Kind.CONFIG and not markdown:
+        # Agent config is read by an agent and seldom by a person, so its strings and comments get the phrase check.
+        findings += scan_phrases(rel, text)
     if markdown or config or kind in (Kind.INSTRUCTIONS, Kind.CONFIG):
         findings += scan_base64(rel, kind, text, markdown)
 
@@ -39,6 +52,9 @@ def scan_text(rel: str, text: str, kind: Kind | None = None) -> list[Finding]:
         for f in findings:
             # Low findings exist only because the file is an agent file; they stay low.
             if f.rule in ("ST006", "ST008", "ST009") and f.severity is Severity.LOW:
+                continue
+            # Visible instructions are what these files are for, and ST011 is matched by phrase.
+            if f.rule == "ST011":
                 continue
             if f.severity is not Severity.CRITICAL:
                 f.severity = f.severity.raised()
@@ -64,7 +80,7 @@ def run(
     many = len(roots) > 1
     for root in roots:
         prefix = (root.as_posix().rstrip("/") + "/") if many and root.is_dir() else ""
-        for path in walk(root, excludes, include_all):
+        for path in walk(root, excludes, include_all, report.skipped_folders):
             targets.append((root, path, prefix))
     if user:
         for rel in USER_PATHS:

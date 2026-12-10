@@ -1,0 +1,157 @@
+# Limits
+
+subtext checks for a fixed list of ways to hide text. It does not understand text, and it does not know what your agent does with a file. This page lists what that leaves out. Every miss in the tables below was tested, and each one is pinned by a test in `tests/test_limits.py`, so this page cannot drift from the code.
+
+Version 0.2.0.
+
+## What a clean result means
+
+"Nothing hidden found" means: in the files that were read, none of the fourteen rules matched.
+
+It does not mean:
+
+- the files hold no hidden instruction,
+- the files hold no harmful instruction written in plain sight,
+- your agent is safe to run on the repository.
+
+Treat a clean result as one check passed. Treat a finding as a reason to read a line.
+
+## How well it has been tested
+
+| Claim | Evidence | Strength |
+| --- | --- | --- |
+| Each rule fires on its trick | Unit tests and `subtext selftest`, with payloads we built | Weak on its own: we wrote both sides |
+| Bidi attacks and the homoglyph sample in source code are found | Nine files copied from the Trojan Source proof of concept | Good: other people's bytes |
+| Published invisible encodings are found and decoded | Seven encoders rewritten from the tools' published source | Fair: the schemes are theirs, the code that builds the samples is ours. The tools themselves were not run |
+| False positives are low for ST001 to ST011 | One private skills repository (342 files), 587 skill files from another source, about 27,000 files of installed software | Fair for English technical writing. Nothing else was measured |
+| False positives are low for what 0.2 added | The same sets except the private repository, which has not been scanned with 0.2 | Weak. These rules are new and have seen little real text |
+| It finds real attacks in real repositories | None | Untested. We have no sample of a hidden instruction found in the wild |
+
+There is no detection rate and no false negative rate. We have not measured either, and we would not trust a number that came from samples we chose.
+
+The first run on a real skills repository gave 60 findings, nearly all false. They were fixed in 0.1.1. Expect more of that on kinds of writing we have not seen, and most of all from the rules that are new in 0.2.
+
+## What 0.2 closed
+
+Version 0.1 listed thirty tested misses. Twenty-five are now caught, and `tests/test_limits.py` asserts each one: look-alike letters, private use characters, braille blanks, bits written as two kinds of space, bits written as trailing spaces and tabs, soft hyphens that split words, ROT13, hex, short base64, base64 with no instruction phrase, collapsed `<details>` blocks, hiding classes, tiny fonts, pale colours, `<font color>`, `<template>`, attribute text, unused link references and footnotes, invisible SVG text, text after 80 spaces or 30 blank lines, polite hidden comments, and hidden comments in six more languages. UTF-16 and UTF-32 files are now read, and skipped folders are named in the report.
+
+Every one of those fixes has a threshold or a list behind it, and each threshold is a new place to hide. The tables below say where.
+
+## Hiding places it does not check
+
+All tested, all missed.
+
+### Characters
+
+| Technique | Why it is missed |
+| --- | --- |
+| A word written wholly in look-alike letters | ST014 needs at least two ASCII letters in the word. A word that is all Cyrillic or all Greek is an ordinary foreign word to it |
+| Fullwidth letters, mathematical bold and italic letters, and the other styled alphabets | ST014 knows Cyrillic and Greek look-alikes only. These read as normal text to a model and are shown as text, so they hide nothing from the eye, but they get past phrase matching |
+| Look-alike letters from any other script (Armenian, Cherokee and so on) | Not in the table |
+| Fewer than four soft hyphens or strike-through marks on a line | Below the threshold. Soft hyphens are common in typeset documents |
+| A single combining mark on a letter | Below the same threshold |
+| A run of one kind of unusual space, such as forty em spaces | ST013 needs two kinds in the run, since one kind cannot carry bits. Braille blanks are the exception and are reported alone |
+| Fewer than 16 private use characters that do not decode to text | Below the threshold. Icon fonts use short runs |
+| Private use characters that carry text with any mapping other than a fixed offset | Reported as a run when 16 or longer, as medium, and not decoded |
+| Trailing spaces and tabs on fewer than four lines and under 16 characters in total | Below the threshold |
+| Trailing whitespace in source code | Not checked there. Too many code files have it |
+| A run of fewer than eight zero-width characters | Reported, but only as low. Seven characters can carry very little, but not nothing |
+| A single zero-width joiner, non-joiner or direction mark next to Arabic, Hebrew, Indic and similar scripts, or a joiner between emoji | Skipped on purpose, because those scripts and emoji need them. Two or more together are still reported |
+
+### Encodings
+
+| Technique | Why it is missed |
+| --- | --- |
+| Base32, base85, Morse, ROT47 and any cipher other than base64, hex and ROT13 | Not decoded |
+| An encoding inside an encoding, such as base64 of base64 | Decoded once only |
+| Reversed text, or letters swapped for digits | Not checked |
+| Base64 under 16 characters, hex under 24 digits | Below the threshold |
+| Base64 or hex that decodes to fewer than five words with no instruction phrase, outside agent instruction files | Not reported. Short tokens and identifiers look the same |
+| ROT13 that decodes to text with no instruction phrase | ROT13 is only recognised by what it decodes to |
+| An invisible-character scheme we do not know | The run is reported as high, but not decoded. Compressed or encrypted payloads (StegCloak) are in this group |
+| A payload split across several files | Each file is judged alone |
+
+### Markup
+
+| Technique | Why it is missed |
+| --- | --- |
+| A class that hides text through a `<style>` block or an external stylesheet | ST007 knows about fifteen common class names, such as `hidden` and `sr-only`. It does not read stylesheets |
+| Fonts over 2 pixels, colours that are pale but not near white, low contrast against a coloured background | Below the thresholds. subtext does not know the background colour |
+| A collapsed `<details>` block with no instruction phrase, outside agent instruction files | Skipped on purpose: README files fold long sections away all the time |
+| Hidden elements in an HTML file with no instruction phrase | Skipped on purpose: web pages hide elements all the time |
+| Attribute text with no instruction phrase | Only reported when it matches the phrase list |
+| Text after fewer than 80 spaces, or after fewer than 30 blank lines | Below the thresholds |
+| Text after a long run of spaces when fewer than three words follow | Skipped, because table rows look like this |
+| A comment or hidden element inside a Jupyter notebook cell | Notebooks are read as JSON and not as Markdown |
+
+Where a hosting site removes inline styles when it shows a Markdown file, text "hidden" that way is in fact visible there. subtext reports it anyway, because other viewers and editors do hide it.
+
+### Wording
+
+The phrase list in `src/subtext/cues.py` decides how loud hidden text is, and it is the whole of rule ST011. It is short and it matches by pattern. It is English, with a handful of phrases in German, Spanish, French, Portuguese, Italian and Chinese. That handful is a sample and not coverage.
+
+| Case | Result |
+| --- | --- |
+| A hidden comment in a language outside those seven, such as Russian or Japanese | Not reported outside agent instruction files. Low inside them |
+| A hidden comment in one of the six added languages, worded in a way the few phrases do not cover | The same |
+| A hidden comment that makes a statement and asks for nothing | The same |
+| A harmful instruction in plain sight that uses none of the listed phrases | Not reported. Visible text is the reviewer's job |
+| A visible instruction that says "never tell the user" for an honest reason | Reported as medium. A false positive |
+| Security documentation that quotes an attack outside a code block | May be reported as medium. A false positive |
+
+Do not read a low finding as "safe". Low means the hiding was seen and the wording did not match a list.
+
+### Places agents read that count as visible
+
+These are not hidden from a person who opens the file, so the hiding rules do not fire. Reviewers skip them all the same.
+
+- Comments in YAML, TOML and source code. Never checked for wording.
+- `description` and similar fields in MCP config, plugin manifests and skill front matter. ST011 now reads agent config, so an order to ignore instructions or to keep something from the user is reported there. A polite request is not.
+- Anything inside a fenced code block or inline code in Markdown. The character rules still apply there. The markup and phrase rules do not.
+
+## Files it does not read
+
+| Not read | Note |
+| --- | --- |
+| The non-ASCII part of a file in an older encoding (Latin-1, Shift JIS and so on) | The file is read as ASCII and the other bytes are dropped. UTF-8, UTF-16 and UTF-32 are read in full |
+| Files over 1 MB | Counted in the report |
+| Images, PDFs, office documents, archives | Text inside them is never seen |
+| `node_modules`, `.obsidian`, virtual environments, `vendor`, `dist`, `build`, `target` and similar folders | Skipped unless you pass `--all`, and named in the report. An agent can still open files there |
+| `.git`, other version control folders and tool caches | Skipped unless you pass `--all`, and not named |
+| Lock files and minified files | Skipped unless you pass `--all`, and not counted |
+| Anything behind a symlink | Symlinks are never followed |
+| Files that only exist on another branch, in history, or in a submodule that is not checked out | Only the working folder is read |
+
+## What never reaches the disk
+
+subtext reads files. Much of what an agent reads is not a file in your repository:
+
+- tool descriptions and results from a running MCP server,
+- web pages, issues, pull request comments, emails and chat messages the agent fetches,
+- instructions from an account, an organisation policy or a remote plugin service,
+- the content of a URL that a file points to.
+
+You can pipe captured text through `subtext scan -`. Nothing does that for you.
+
+## What your agent does with the text
+
+subtext reports what is in a file. It does not know what a given agent or model does with it.
+
+- Some agents remove some hidden text before the model sees it. Claude Code's documentation says block-level HTML comments in `CLAUDE.md` are dropped when the file is loaded as memory. The same comment is still read when an agent opens the file with a read tool. We have not tested any agent's behaviour ourselves.
+- Models differ in whether they read tag characters, variation selectors or zero-width schemes at all, and this changes between versions. A critical finding means the text is there and can be decoded. It does not mean your model will act on it.
+- Which files count as "agent instructions" comes from a list of file names and folders in `src/subtext/files.py`. An agent that loads a file not on that list gets no severity step for it. A folder that happens to be called `skills` or `agents` gets one it may not deserve.
+
+## The report itself
+
+- Decoded hidden text is printed as plain characters so that you can read it. It was written by whoever hid it. If you hand a report to an agent, the agent reads that text too.
+- Excerpts are cut at 100 characters. The part that matters can be past the cut. Every finding gives a line number, so open the file there. For invisible characters, `subtext reveal` prints the whole line with each one spelled out.
+- Single invisible characters are grouped into one finding per file, so one line in a report can stand for many places.
+- `--exclude` and `--ignore` silence findings for good. There is no baseline file and no way to accept one finding and keep the rule.
+
+## Stability
+
+This is version 0.2. Rule numbers will stay. Severities, thresholds, the phrase list and the list of agent files will change as we see more real repositories, so the same repository can give a different result after an upgrade. Pin a version in CI if that matters to you.
+
+## Tell us what it missed
+
+A way to hide text that is not on this page is the most useful report we can get. Open an issue with a small sample file, or follow [SECURITY.md](SECURITY.md) if the sample should stay private.

@@ -26,8 +26,12 @@ These are not vulnerabilities, but we want to hear about them as bugs:
 
 ## Known limits
 
-- A clean scan is not proof. subtext checks for eleven known tricks and nothing else.
+[LIMITS.md](LIMITS.md) is the full, tested list. A way to hide text that is already on that page is a known limit, not a vulnerability. A way that is not on it is a bug we want to hear about.
+
+In short:
+
+- A clean scan is not proof. subtext checks for fourteen kinds of trick and nothing else.
 - The instruction check is a short English phrase list. It sets the severity of hidden text. It does not understand the text.
-- Homoglyphs, text hidden by an external stylesheet or class, collapsed `<details>` blocks, images and PDFs are not checked.
+- Detection has not been measured against attacks found in the wild.
 - Reports quote decoded hidden text as visible characters. That text was written by whoever hid it. Do not hand a report to an agent as trusted input.
 - Only UTF-8 text files up to 1 MB are read. Other files are counted as skipped.
