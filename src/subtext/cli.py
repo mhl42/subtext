@@ -1,0 +1,104 @@
+"""Command line entry point."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from . import __version__
+from .model import FileResult, Kind, Report, Severity
+from .report import render_markdown, render_text
+from .reveal import reveal
+from .rules import RULES
+from .scan import run, scan_text
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="subtext",
+        description="Find instructions that are hidden from people and readable by AI agents.",
+    )
+    parser.add_argument("--version", action="version", version=f"subtext {__version__}")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    scan = sub.add_parser("scan", help="scan files and folders and print a report")
+    scan.add_argument("paths", nargs="*", default=["."],
+                      help="files or folders to scan (default: current folder). Use - to read standard input")
+    scan.add_argument("--user", action="store_true",
+                      help="also scan the agent instruction files in your home folder (skills, commands, plugins, rules)")
+    scan.add_argument("--home", type=Path, help="home folder used by --user (default: yours)")
+    scan.add_argument("--exclude", action="append", default=[], metavar="GLOB",
+                      help="skip paths that match, relative to the scanned folder. Can be repeated")
+    scan.add_argument("--ignore", action="append", default=[], metavar="RULE", help="drop a rule, such as ST011. Can be repeated")
+    scan.add_argument("--all", action="store_true", help="also read vendored and build folders such as node_modules")
+    scan.add_argument("--as", dest="as_name", metavar="NAME",
+                      help="with -, treat standard input as a file with this name, such as CLAUDE.md")
+    scan.add_argument("-v", "--verbose", action="store_true", help="full report with details and fixes (Markdown)")
+    scan.add_argument("--format", choices=["text", "md", "json"], default="text",
+                      help="text: short summary (default); md: full Markdown report; json: everything")
+    scan.add_argument("-o", "--output", type=Path, help="write the report to a file")
+    scan.add_argument("--fail-on", choices=[s.value for s in Severity],
+                      help="exit with status 1 if any finding is at or above this severity (for CI)")
+
+    rev = sub.add_parser("reveal", help="print the lines of a file that hold invisible characters, spelled out")
+    rev.add_argument("file", help="file to read. Use - for standard input")
+
+    sub.add_parser("rules", help="list the rules")
+
+    args = parser.parse_args(argv)
+
+    if args.command == "rules":
+        for rule, (what, _fix) in RULES.items():
+            print(f"{rule}  {what}")
+        return 0
+
+    if args.command == "reveal":
+        text = _stdin() if args.file == "-" else Path(args.file).read_bytes().decode("utf-8", errors="replace")
+        sys.stdout.write(reveal(text))
+        return 0
+
+    ignore = {r.upper() for r in args.ignore}
+    unknown = ignore - set(RULES)
+    if unknown:
+        parser.error(f"unknown rule: {', '.join(sorted(unknown))}")
+
+    if args.paths == ["-"]:
+        name = args.as_name or "stdin.md"
+        findings = [f for f in scan_text(name, _stdin()) if f.rule not in ignore]
+        report = Report(version=__version__, root="standard input", files_read=1)
+        if findings:
+            report.files.append(FileResult(name, Kind.DOCS, findings))
+    else:
+        roots = [Path(p) for p in args.paths]
+        missing = [str(p) for p in roots if not p.exists()]
+        if missing:
+            parser.error(f"no such file or folder: {', '.join(missing)}")
+        report = run(roots, excludes=args.exclude, ignore=ignore, include_all=args.all, user=args.user, home=args.home)
+
+    if args.format == "json":
+        text = json.dumps(report.to_dict(), indent=2, ensure_ascii=True) + "\n"
+    elif args.format == "md" or args.verbose:
+        text = render_markdown(report)
+    else:
+        text = render_text(report)
+    if args.output:
+        args.output.write_text(text, encoding="utf-8")
+        print(f"Wrote {args.output} ({len(report.findings)} findings)", file=sys.stderr)
+    else:
+        sys.stdout.write(text)
+
+    if args.fail_on:
+        threshold = Severity(args.fail_on).rank
+        if any(f.severity.rank >= threshold for f in report.findings):
+            return 1
+    return 0
+
+
+def _stdin() -> str:
+    return sys.stdin.buffer.read().decode("utf-8", errors="replace")
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

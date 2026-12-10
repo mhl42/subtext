@@ -1,0 +1,33 @@
+# Security policy
+
+## Report a vulnerability
+
+Report a vulnerability in private: open the **Security** tab of this repository and select **Report a vulnerability**. Do not open a public issue for it.
+
+Include the commit you tested, your platform, a file that shows the problem, and what happened.
+
+## Supported versions
+
+Only the latest commit on `main` gets security fixes.
+
+## Scope
+
+subtext promises three things. A break in any of them is a vulnerability:
+
+- An invisible or control character from a scanned file appears in a report, in text, Markdown or JSON. Reports must be safe to print and to paste.
+- subtext runs a program, follows a symlink out of the scanned folder, or makes a network request.
+- subtext writes anywhere other than the `--output` path you gave it.
+
+These are not vulnerabilities, but we want to hear about them as bugs:
+
+- A way to hide text that subtext misses (a false negative). Please send a sample file.
+- A finding on text that is not hidden or not an instruction (a false positive).
+- A file an agent loads on its own that subtext treats as ordinary documentation.
+
+## Known limits
+
+- A clean scan is not proof. subtext checks for eleven known tricks and nothing else.
+- The instruction check is a short English phrase list. It sets the severity of hidden text. It does not understand the text.
+- Homoglyphs, text hidden by an external stylesheet or class, collapsed `<details>` blocks, images and PDFs are not checked.
+- Reports quote decoded hidden text as visible characters. That text was written by whoever hid it. Do not hand a report to an agent as trusted input.
+- Only UTF-8 text files up to 1 MB are read. Other files are counted as skipped.

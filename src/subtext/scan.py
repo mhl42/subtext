@@ -1,0 +1,107 @@
+"""Run every rule over every file."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+from . import __version__
+from .files import USER_PATHS, classify, is_config, is_html, is_markdown, read_text, walk
+from .markup_rules import mask_code, scan_base64, scan_markup
+from .model import FileResult, Finding, Kind, Report, Severity
+from .unicode_rules import UnicodeScan
+
+_AGENT_DIRS = ("/.claude/", "/.codex/", "/.cursor/", "/.gemini/", "/.github/", "/.windsurf/", "/.roo/", "/.kiro/",
+               "/.clinerules/", "/.agents/", "/.claude-plugin/", "/.codex-plugin/")
+_AUTOLOADED = "An agent loads this file on its own, so the severity is raised one step."
+
+
+def scan_text(rel: str, text: str, kind: Kind | None = None) -> list[Finding]:
+    """Scan one file's text. rel is the path used for classification and in the report."""
+    kind = kind or classify(rel)
+    markdown = is_markdown(rel, kind)
+    html = is_html(rel)
+    config = is_config(rel)
+
+    uni = UnicodeScan(rel, escapes=config or kind is Kind.CONFIG, entities=markdown or html)
+    masked = mask_code(text).split("\n") if markdown and "&" in text else None
+    for no, line in enumerate(text.split("\n"), 1):
+        if line.endswith("\r"):
+            line = line[:-1]
+        if not line.isascii() or "\\" in line or "&" in line or not line.isprintable():
+            uni.line(no, line, masked[no - 1] if masked and not config else None)
+    findings = uni.finish()
+    findings += scan_markup(rel, kind, text, markdown, html)
+    if markdown or config or kind in (Kind.INSTRUCTIONS, Kind.CONFIG):
+        findings += scan_base64(rel, kind, text, markdown)
+
+    if kind in (Kind.INSTRUCTIONS, Kind.CONFIG):
+        for f in findings:
+            # Low findings exist only because the file is an agent file; they stay low.
+            if f.rule in ("ST006", "ST008", "ST009") and f.severity is Severity.LOW:
+                continue
+            if f.severity is not Severity.CRITICAL:
+                f.severity = f.severity.raised()
+                f.detail = (f.detail + " " + _AUTOLOADED).strip()
+    findings.sort(key=lambda f: (-f.severity.rank, f.line, f.rule))
+    return findings
+
+
+def run(
+    roots: list[Path],
+    excludes: list[str] | None = None,
+    ignore: set[str] | None = None,
+    include_all: bool = False,
+    user: bool = False,
+    home: Path | None = None,
+) -> Report:
+    excludes = excludes or []
+    ignore = ignore or set()
+    home = home or Path(os.path.expanduser("~"))
+    report = Report(version=__version__, root=", ".join(r.resolve().name or "/" for r in roots))
+
+    targets: list[tuple[Path, Path, str]] = []  # (root, file, prefix shown before the relative path)
+    many = len(roots) > 1
+    for root in roots:
+        prefix = (root.as_posix().rstrip("/") + "/") if many and root.is_dir() else ""
+        for path in walk(root, excludes, include_all):
+            targets.append((root, path, prefix))
+    if user:
+        for rel in USER_PATHS:
+            base = home / rel
+            if base.exists():
+                for path in walk(base, excludes, include_all):
+                    targets.append((home, path, "~/"))
+
+    seen: set[Path] = set()
+    for root, path, prefix in targets:
+        real = path.resolve()
+        if real in seen:
+            continue
+        seen.add(real)
+        text, reason = read_text(path)
+        if text is None:
+            if reason == "binary":
+                report.skipped_binary += 1
+            elif reason == "large":
+                report.skipped_large += 1
+            else:
+                report.skipped_unreadable += 1
+            continue
+        report.files_read += 1
+        rel = path.name if root.is_file() else path.relative_to(root).as_posix()
+        # Classify with the folders above the root too, so `subtext scan .claude/skills` still knows what it is reading.
+        kind = classify(rel)
+        if kind in (Kind.DOCS, Kind.OTHER):
+            full = real.as_posix()
+            starts = [i for d in _AGENT_DIRS if (i := full.find(d)) != -1]
+            if starts:
+                kind = classify(full[min(starts) + 1:])
+        shown = prefix + rel
+        findings = [f for f in scan_text(rel, text, kind) if f.rule not in ignore]
+        for f in findings:
+            f.path = shown
+        if findings:
+            report.files.append(FileResult(shown, kind, findings))
+    report.files.sort(key=lambda fr: (-max(f.severity.rank for f in fr.findings), fr.path))
+    return report
