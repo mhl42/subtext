@@ -82,6 +82,7 @@ class Report:
     skipped_binary: int = 0
     skipped_large: int = 0
     skipped_unreadable: int = 0
+    skipped_folders: list[str] = field(default_factory=list)
 
     @property
     def findings(self) -> list[Finding]:
@@ -103,6 +104,7 @@ class Report:
                 "binary": self.skipped_binary,
                 "too_large": self.skipped_large,
                 "unreadable": self.skipped_unreadable,
+                "folders": self.skipped_folders,
             },
             "counts": self.counts(),
             "files": [

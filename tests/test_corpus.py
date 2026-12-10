@@ -128,7 +128,7 @@ def test_trojan_source_invisible_function():
     assert [(f.rule, f.severity) for f in findings] == [("ST003", Severity.MEDIUM)]
 
 
-def test_known_miss_homoglyphs():
-    """Look-alike letters are not detected. This test fails on the day they are, as a reminder to update the README."""
+def test_homoglyph_function_name():
+    """The Trojan Source homoglyph sample: a function name with a Cyrillic letter in it."""
     sample = next(s for s in TROJAN if "homoglyph" in s["path"])
-    assert scan_text(sample["path"], sample["text"]) == []
+    assert ("ST014", Severity.HIGH) in [(f.rule, f.severity) for f in scan_text(sample["path"], sample["text"])]

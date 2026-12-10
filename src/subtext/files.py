@@ -16,6 +16,7 @@ SKIP_DIRS = {
     ".tox", ".mypy_cache", ".pytest_cache", ".ruff_cache", "dist", "build", "target", "vendor",
     ".next", ".nuxt", ".gradle", ".idea", "coverage", ".obsidian",
 }
+_QUIET_DIRS = {".git", ".hg", ".svn", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".tox", ".idea"}
 SKIP_SUFFIXES = (".min.js", ".min.css", ".map", ".lock")
 SKIP_NAMES = {"package-lock.json", "pnpm-lock.yaml", "yarn.lock", "uv.lock", "poetry.lock", "Cargo.lock", "go.sum"}
 
@@ -87,7 +88,7 @@ def is_config(rel: str) -> bool:
     return os.path.splitext(rel.lower())[1] in CONFIG_SUFFIXES
 
 
-def walk(root: Path, excludes: list[str], include_all: bool = False) -> Iterator[Path]:
+def walk(root: Path, excludes: list[str], include_all: bool = False, skipped: list[str] | None = None) -> Iterator[Path]:
     """Yield the files under root, in a stable order. Symlinks are not followed."""
     if root.is_file():
         yield root
@@ -98,6 +99,8 @@ def walk(root: Path, excludes: list[str], include_all: bool = False) -> Iterator
         for d in sorted(dirnames):
             rel = (here / d).relative_to(root).as_posix()
             if not include_all and d in SKIP_DIRS:
+                if skipped is not None and d not in _QUIET_DIRS:
+                    skipped.append(rel)
                 continue
             if _excluded(rel + "/", excludes) or (here / d).is_symlink():
                 continue
@@ -123,6 +126,43 @@ def _excluded(rel: str, excludes: list[str]) -> bool:
     return False
 
 
+def decode(data: bytes) -> str | None:
+    """Decode a text file. Returns None for binary data.
+
+    UTF-8 first. UTF-16 and UTF-32 are recognised by their byte order mark, or by the zero
+    bytes that plain text in those encodings is full of. Anything else without zero bytes is
+    read as ASCII with every other byte replaced, so that an old encoding is not a place to
+    hide markup or phrases.
+    """
+    for bom, name in ((b"\xff\xfe\x00\x00", "utf-32"), (b"\x00\x00\xfe\xff", "utf-32"),
+                      (b"\xff\xfe", "utf-16"), (b"\xfe\xff", "utf-16")):
+        if data.startswith(bom):
+            try:
+                return data.decode(name)
+            except UnicodeDecodeError:
+                return None
+    if b"\x00" in data:
+        head = data[:4096]
+        if len(head) >= 8 and len(head) % 2 == 0:
+            even, odd = head[0::2].count(0), head[1::2].count(0)
+            for zeros, other, name in ((odd, even, "utf-16-le"), (even, odd, "utf-16-be")):
+                if zeros > len(head) * 0.3 and other < len(head) * 0.02 and len(data) % 2 == 0:
+                    try:
+                        return data.decode(name)
+                    except UnicodeDecodeError:
+                        return None
+        return None
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        pass
+    # Control bytes mean this is not text in any common single-byte encoding.
+    if sum(1 for b in data[:4096] if b < 9 or 13 < b < 32) > 0:
+        return None
+    # The encoding is unknown, so only the ASCII part can be trusted. Every other byte becomes U+FFFD.
+    return data.decode("ascii", errors="replace")
+
+
 def read_text(path: Path) -> tuple[str | None, str]:
     """Return (text, reason). Text is None when the file is skipped; reason says why."""
     try:
@@ -131,9 +171,5 @@ def read_text(path: Path) -> tuple[str | None, str]:
         data = path.read_bytes()
     except OSError:
         return None, "unreadable"
-    if b"\x00" in data:
-        return None, "binary"
-    try:
-        return data.decode("utf-8"), ""
-    except UnicodeDecodeError:
-        return None, "binary"
+    text = decode(data)
+    return (text, "") if text is not None else (None, "binary")

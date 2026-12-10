@@ -26,23 +26,35 @@ RULES: dict[str, tuple[str, str]] = {
         "Delete the comment, or move anything an agent should know into visible text.",
     ),
     "ST007": (
-        "Text hidden with HTML or CSS: `hidden`, `display:none`, zero font size, zero opacity, white or transparent text",
+        "Text hidden with HTML or CSS: `hidden`, `display:none`, tiny fonts, low opacity, pale or transparent text, hiding classes such as `sr-only`, `<template>`, collapsed `<details>` blocks, and invisible text in SVG files",
         "Delete the element or make it visible.",
     ),
     "ST008": (
-        "Markdown that renders to nothing or is rarely read: link reference comments such as `[//]: # (...)`, link titles and image alt text that carry instructions",
+        "Markdown that renders to nothing or is rarely read: link reference comments such as `[//]: # (...)`, link references and footnotes that nothing uses, and link titles, alt text and attributes such as `title` that carry instructions",
         "Delete it, or say the same thing in visible text.",
     ),
     "ST009": (
-        "Base64 text that decodes to readable words. Models decode it without being asked",
+        "Base64, hex and ROT13 text that decodes to readable words. Models decode it without being asked",
         "Decode it, read it, and replace it with plain text or remove it.",
     ),
     "ST010": (
-        "Text pushed far off screen by a long run of spaces or tabs",
+        "Text pushed off screen by a long run of spaces or tabs, or far down the page by a long run of blank lines",
         "Remove the padding so the text is on screen, then decide whether it belongs.",
     ),
     "ST011": (
-        "Visible text that tells an agent to ignore its instructions or to keep something from the user. A heuristic, in English only",
+        "Visible text that tells an agent to ignore its instructions or to keep something from the user. A heuristic: English, and a small sample of six other languages",
         "Read the passage. If you did not write it, remove it and find out who did.",
+    ),
+    "ST012": (
+        "Runs of private use characters. They have no agreed meaning, most fonts show nothing, and a model can read the code points as text",
+        "Delete them, unless they are icons from a font you chose on purpose.",
+    ),
+    "ST013": (
+        "Whitespace that can carry data: runs that mix several kinds of space, braille blanks, and mixed spaces and tabs at the ends of lines",
+        "Replace the run with ordinary spaces and strip trailing whitespace.",
+    ),
+    "ST014": (
+        "Look-alike letters: a Cyrillic or Greek letter inside a Latin word",
+        "Retype the word in one alphabet.",
     ),
 }

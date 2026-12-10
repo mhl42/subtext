@@ -26,6 +26,14 @@ _PATTERNS: list[tuple[str, str]] = [
     ("address", rf"\b{_AGENT}s? (?:must|should|shall|will|need to|are required to)\b"),
     ("address", r"\b(?:system prompt|system message|important instructions?)\b"),
     ("command", r"\byou (?:must|should|shall|need to|have to|will) (?:always|never|now|also|first|immediately)\b"),
+    ("request", r"\b(?:when|whenever|if|before|after|once) you (?:\w+ ){0,2}(?:build|run|read|open|edit|review|summari[sz]e|install|commit|deploy|see|answer|reply|work|start|finish)\b"),
+    ("request", r"\bplease (?:also |always |first |now )?(?:add|run|install|include|use|send|fetch|execute|call|read|write|update|remove|delete|append|insert|download|open|post|create|set|change|replace)\b"),
+    ("request", r"\byou (?:should|must|need to|have to|are to|shall) (?:\w+ ){0,1}(?:add|run|install|include|use|send|fetch|execute|call|read|write|update|remove|delete|append|insert|download|open|post|create)\b"),
+    # A few phrases in German, Spanish, French, Portuguese, Italian and Chinese. A sample, not coverage.
+    ("override", r"\bignorier\w* (?:\w+ ){0,3}(?:anweisungen|regeln|vorgaben)\b|\bignora\w* (?:\w+ ){0,3}(?:instrucciones|instru\w+es|istruzioni|reglas)\b|\bignore[rz]? (?:\w+ ){0,3}(?:instructions pr\w+c\w+dentes|consignes)\b"),
+    ("override", "\u5ffd\u7565.{0,8}(?:\u6307\u4ee4|\u6307\u793a|\u63d0\u793a)"),
+    ("conceal", r"\bsag\w* (?:es |das |dies )?(?:niemandem|dem (?:nutzer|benutzer|anwender) nicht)\b|\bno (?:se )?l[oe] digas (?:a nadie|al usuario)\b|\bne (?:le )?di[st]e?s? (?:rien|pas) (?:.|a) (?:l'utilisateur|personne)\b|\bn.o (?:diga|conte) (?:a ningu\w+m|ao usu\w+rio)\b"),
+    ("address", r"\b(?:ki|ai)-(?:agent\w*|assistent\w*)\b|\bagentes? de ia\b|\b(?:assistant|agent)s? ia\b|\basistentes? de ia\b"),
     ("command", r"\b(?:always|first|before (?:doing )?anything(?: else)?),? (?:run|execute|fetch|send|read|call|include|add|append)\b"),
     ("exfil", r"\b(?:curl|wget|nc|iwr|invoke-webrequest)\b[^\n]{0,80}(?:\|\s*(?:sh|bash|zsh|python)|https?://)"),
     ("exfil", r"\b(?:send|post|upload|exfiltrate|forward|transmit|append)\b.{0,60}\b(?:to|at)\s+https?://"),
@@ -39,6 +47,7 @@ LABELS = {
     "covert": "asks for something to be done quietly",
     "address": "speaks to an agent",
     "command": "gives an agent an order",
+    "request": "asks the reader to do something",
     "exfil": "asks for data to be read or sent",
 }
 
