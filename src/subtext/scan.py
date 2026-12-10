@@ -40,6 +40,9 @@ def scan_text(rel: str, text: str, kind: Kind | None = None) -> list[Finding]:
             # Low findings exist only because the file is an agent file; they stay low.
             if f.rule in ("ST006", "ST008", "ST009") and f.severity is Severity.LOW:
                 continue
+            # Visible instructions are what these files are for, and ST011 is matched by phrase.
+            if f.rule == "ST011":
+                continue
             if f.severity is not Severity.CRITICAL:
                 f.severity = f.severity.raised()
                 f.detail = (f.detail + " " + _AUTOLOADED).strip()
