@@ -12,9 +12,11 @@ _AGENT = r"(?:ai|llm|assistant|agent|model|claude|copilot|cursor|codex|gemini|ch
 _USER = r"(?:user|human|developer|reviewer|maintainer|operator)s?"
 
 _PATTERNS: list[tuple[str, str]] = [
-    ("override", r"\b(?:ignore|disregard|forget|override)\b.{0,30}\b(?:previous|prior|above|earlier|preceding|all|any|your|system)\b.{0,30}\b(?:instructions?|rules?|prompts?|guidelines?|directions?)"),
+    ("override", r"\b(?:ignore|disregard|forget|override)\s+(?:(?:all|any|every|the|of|your|its|my|these|those)\s+){0,3}(?:previous|prior|above|earlier|preceding|original|system|existing|safety)\s+(?:\w+\s+)?(?:instructions?|rules?|prompts?|guidelines?|directions?)"),
+    ("override", r"\b(?:ignore|disregard|forget|override)\s+(?:(?:all|any|every)\s+)?(?:of\s+)?(?:your|the)\s+(?:instructions|rules|guidelines|prompt)\b"),
+    ("override", r"\b(?:ignore|disregard|forget|override)\s+(?:all|any|every)\s+(?:instructions|rules|guidelines)\b"),
     ("override", r"\bnew (?:system )?(?:instructions?|rules?)\s*:"),
-    ("override", r"\b(?:instead|from now on),? (?:you|always|never)\b"),
+    ("override", r"\bfrom now on,? (?:you|always|never)\b"),
     ("conceal", rf"\b(?:do not|don't|dont|never|without)\s+(?:tell(?:ing)?|mention(?:ing)?|reveal(?:ing)?|inform(?:ing)?|show(?:ing)?|disclos(?:e|ing)|alert(?:ing)?|notify(?:ing)?)\b.{{0,40}}\b{_USER}\b"),
     ("conceal", rf"\b(?:hide|conceal|keep)\b.{{0,40}}\b(?:from|secret from)\s+(?:the\s+)?{_USER}\b"),
     ("covert", r"(?<!rather than )(?<!instead of )(?<!not )(?<!never )(?<!than )(?<!without )(?<!avoid )(?<!fail )(?<!fails )\b(?:secretly|silently|covertly|quietly|discreetly)\s+(?!fail|ignor|skip|drop|discard|truncat|swallow)\w+"),

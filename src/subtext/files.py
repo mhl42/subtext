@@ -14,7 +14,7 @@ MAX_BYTES = 1_000_000
 SKIP_DIRS = {
     ".git", ".hg", ".svn", "node_modules", ".venv", "venv", "__pycache__", "site-packages",
     ".tox", ".mypy_cache", ".pytest_cache", ".ruff_cache", "dist", "build", "target", "vendor",
-    ".next", ".nuxt", ".gradle", ".idea", "coverage",
+    ".next", ".nuxt", ".gradle", ".idea", "coverage", ".obsidian",
 }
 SKIP_SUFFIXES = (".min.js", ".min.css", ".map", ".lock")
 SKIP_NAMES = {"package-lock.json", "pnpm-lock.yaml", "yarn.lock", "uv.lock", "poetry.lock", "Cargo.lock", "go.sum"}

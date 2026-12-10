@@ -113,7 +113,7 @@ There is no inline comment that silences a finding, on purpose: whoever hides an
 
 How loud a finding is depends on two things.
 
-**What the hidden text says.** subtext checks hidden text against a list of phrases that suggest an instruction to an agent: an order to ignore earlier instructions, to keep something from the user, to read credentials, to fetch or send data. A comment that matches is high. A comment that does not is reported only in a file an agent loads on its own, as low. Tool comments such as `<!-- markdownlint-disable -->` are skipped.
+**What the hidden text says.** subtext checks hidden text against a list of phrases that suggest an instruction to an agent: an order to ignore earlier instructions, to keep something from the user, to read credentials, to fetch or send data. Hidden text that asks an agent to override its rules, hide something, or read or send data is high. Hidden text that only addresses or directs an agent is medium. A comment that does not is reported only in a file an agent loads on its own, as low. Tool comments such as `<!-- markdownlint-disable -->` are skipped.
 
 **Where the file sits.** In files an agent loads without being asked, severity goes up one step. ST011 is the exception and stays medium, because visible instructions are what those files are for. These are instruction files (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `SKILL.md`, `.cursorrules`, `.cursor/rules/`, `.claude/commands/`, `.github/copilot-instructions.md`, `llms.txt` and similar) and agent config (`.mcp.json`, `.claude/settings.json`, plugin manifests and similar).
 
@@ -123,14 +123,14 @@ Code is not hidden. Anything inside a fenced block or inline code is shown as wr
 
 | Files | Rules |
 | --- | --- |
-| Every text file under the path, up to 1 MB | ST001 to ST005 |
+| Every text file under the path, up to 1 MB | ST001 to ST004. ST005 too, except in source code, where bundles hold raw control characters |
 | Markdown (`.md`, `.mdx`, `.mdc`) and agent instruction files | All rules |
 | HTML | ST001 to ST007, and only hidden elements that carry an instruction |
 | JSON, YAML and TOML | ST001 to ST004 and ST009, with escapes such as `\u200b` decoded first, because the parser will decode them |
 
 Markdown and HTML character references such as `&#x200b;` are decoded too.
 
-Skipped by default: `.git`, `node_modules`, virtual environments, build folders, lock files and minified files. `--all` reads them. Symlinks are not followed. Binary files and files that are not UTF-8 are counted and not read.
+Skipped by default: `.git`, `node_modules`, `.obsidian`, virtual environments, build folders, lock files and minified files. `--all` reads them. Symlinks are not followed. Binary files and files that are not UTF-8 are counted and not read.
 
 ## What it will not do
 

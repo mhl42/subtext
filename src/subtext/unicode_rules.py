@@ -152,7 +152,8 @@ def _legitimate(ch: str, before: str, after: str) -> bool:
 class UnicodeScan:
     """Collects findings for one file. Call line() for each line, then finish()."""
 
-    def __init__(self, path: str, escapes: bool = False, entities: bool = False):
+    def __init__(self, path: str, escapes: bool = False, entities: bool = False, controls: bool = True):
+        self.controls = controls
         self.path = path
         self.escapes = escapes
         self.entities = entities
@@ -195,7 +196,7 @@ class UnicodeScan:
                     self._loose.update(char_name(c) for c in loose)
                     self._loose_lines.append(no)
 
-            ctrl = [c for c in run if _is_ctrl(ord(c))]
+            ctrl = [c for c in run if _is_ctrl(ord(c))] if self.controls else []
             if ctrl:
                 self._ctrl.update("escape" if c == "\x1b" else "carriage return" if c == "\r"
                                   else "backspace" if c == "\x08" else f"U+{ord(c):04X}" for c in ctrl)

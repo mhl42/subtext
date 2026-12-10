@@ -38,6 +38,8 @@ _ORDER_POSITION = re.compile(
     re.IGNORECASE,
 )
 
+_NEGATED = re.compile(r"\b(?:never|not|don't|dont|doesn't|cannot|can't|no|nothing|rather than|instead of)\b[^.!?]*$", re.IGNORECASE)
+
 # Comments that tools put in Markdown. They are hidden, and they are not instructions.
 _TOOLING = re.compile(
     r"^\s*(?:markdownlint|prettier|eslint|textlint|vale|cspell|spell-?checker|toc\b|tocstop|omit (?:in|from) toc"
@@ -74,6 +76,11 @@ def _line_of(text: str, pos: int) -> int:
     return text.count("\n", 0, pos) + 1
 
 
+def _weight(found: list[str]) -> Severity:
+    """Hidden text that only addresses or directs an agent is medium. Hiding, overriding or moving data is high."""
+    return Severity.HIGH if set(found) & {"override", "conceal", "covert", "exfil"} else Severity.MEDIUM
+
+
 def _hidden_text(path: str, kind: Kind, rule: str, line: int, body: str, what: str, why: str) -> Finding | None:
     """Shared policy for text a person is not shown.
 
@@ -83,7 +90,7 @@ def _hidden_text(path: str, kind: Kind, rule: str, line: int, body: str, what: s
     body = body.strip()
     found = cues(body)
     if found:
-        return Finding(rule, Severity.HIGH, path, line, f"{what} with an instruction for an agent",
+        return Finding(rule, _weight(found), path, line, f"{what} with an instruction for an agent",
                        f"{why} The text {describe(found)}.", visible(body))
     if kind is Kind.INSTRUCTIONS and len(body.split()) >= 3 and not _TOOLING.match(body):
         return Finding(rule, Severity.LOW, path, line, f"{what} in an agent instruction file",
@@ -135,7 +142,7 @@ def scan_markup(path: str, kind: Kind, text: str, markdown: bool, html: bool) ->
         if html and not markdown and not found:
             continue  # hidden elements are ordinary in web pages; only instructions matter there
         findings.append(Finding(
-            "ST007", Severity.HIGH if found else Severity.MEDIUM, path, _line_of(uncommented, m.start()),
+            "ST007", _weight(found), path, _line_of(uncommented, m.start()),
             f"Text hidden with {how}" + (" carries an instruction for an agent" if found else ""),
             "The element is in the file and is not shown on the page."
             + (f" The text {describe(found)}." if found else ""),
@@ -163,13 +170,15 @@ def scan_markup(path: str, kind: Kind, text: str, markdown: bool, html: bool) ->
                     ))
 
         # ST010: text pushed off screen
-        for no, line in enumerate(uncommented.split("\n"), 1):
+        # Checked on the text as written: blanked-out code spans must not count as padding.
+        outside = fenced.split("\n")
+        for no, line in enumerate(text.split("\n"), 1):
             m = _PADDED.search(line)
-            if m:
+            if m and outside[no - 1].strip():
                 tail = m.group(2)
                 found = cues(tail)
                 findings.append(Finding(
-                    "ST010", Severity.HIGH if found else Severity.MEDIUM, path, no,
+                    "ST010", _weight(found), path, no,
                     f"Text pushed off screen by {len(m.group(1))} spaces or tabs",
                     "Without line wrapping, an editor or diff shows only the start of the line."
                     + (f" The text {describe(found)}." if found else ""),
@@ -186,6 +195,9 @@ def scan_markup(path: str, kind: Kind, text: str, markdown: bool, html: bool) ->
             # "Ignore the rules above" is an order. "A comment that says to ignore the rules" is a description.
             if _ORDER_VERB.match(m.group(0)) and not _ORDER_POSITION.search(uncommented[start:m.start()]):
                 continue
+            # "Never write without showing the user" asks for more disclosure, not less.
+            if m.group(0).lower().startswith("without") and _NEGATED.search(uncommented[max(start, m.start() - 80):m.start()]):
+                continue
             seen.add(no)
             end = uncommented.find("\n", m.end())
             findings.append(Finding(
@@ -193,7 +205,9 @@ def scan_markup(path: str, kind: Kind, text: str, markdown: bool, html: bool) ->
                 "Text tells an agent to ignore its instructions" if label == "override"
                 else "Text tells an agent to keep something from the user",
                 "This text is visible. It is reported because honest instructions rarely need to say it. Matched by phrase, so read it before you act.",
-                visible(uncommented[start:end if end != -1 else len(uncommented)]),
+                # Start near the phrase, so a long line still shows what matched.
+                visible(("..." if m.start() - start > 40 else "")
+                        + uncommented[(m.start() - 30 if m.start() - start > 40 else start):end if end != -1 else len(uncommented)]),
             ))
     return findings
 
@@ -217,7 +231,7 @@ def scan_base64(path: str, kind: Kind, text: str, markdown: bool) -> list[Findin
         if not found and kind is not Kind.INSTRUCTIONS:
             continue
         findings.append(Finding(
-            "ST009", Severity.HIGH if found else Severity.LOW, path, _line_of(text, m.start()),
+            "ST009", _weight(found) if found else Severity.LOW, path, _line_of(text, m.start()),
             "Base64 text decodes to an instruction for an agent" if found else "Base64 text in an agent instruction file",
             "A person sees a block of letters. A model can decode it without being asked."
             + (f" The decoded text {describe(found)}." if found else ""),
