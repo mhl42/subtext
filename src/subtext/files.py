@@ -115,8 +115,9 @@ _AGENT_DIRS = ("/.claude/", "/.codex/", "/.cursor/", "/.gemini/", "/.github/", "
 
 # Where Claude Code, Cursor and the Codex app keep the working trees they make. None of these is a folder that an agent
 # loads instructions from. A folder that is one, such as .clinerules/ or .agents/, must never be added: the name of a
-# folder in it would then decide whether its files count as agent files.
-_CHECKOUTS = re.compile(r"(?:^|(?<=/))\.(?:claude|cursor|codex)/worktrees/[^/]+/")
+# folder in it would then decide whether its files count as agent files. A checkout is not named with a dot in front:
+# .cursor/worktrees/.clinerules/ is a folder of rules.
+_CHECKOUTS = re.compile(r"(?:^|(?<=/))\.(?:claude|cursor|codex)/worktrees/[^/.][^/]*/")
 
 
 def _tree(low: str) -> str:

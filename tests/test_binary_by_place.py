@@ -100,6 +100,7 @@ def test_a_folder_named_like_a_checkout_hides_nothing_from_an_instruction_folder
     put(tmp_path, {f".roo/rules/{inner}/general": NUL})
     for start in ("", ".roo", ".roo/rules", f".roo/rules/{inner}"):
         loud(run([tmp_path / start]))
+    assert is_texty(f".{agent}/worktrees/.clinerules/general") and is_texty(f".{agent}/worktrees/.roo/rules/general")
     # A checkout in a checkout is still one, and outside an instruction folder the name changes no agent file.
     assert classify(f".claude/worktrees/w/{inner}/README.md") is Kind.DOCS
     assert is_texty(f"{inner}/.roo/rules/general") and classify(f"{inner}/CLAUDE.md") is Kind.INSTRUCTIONS
