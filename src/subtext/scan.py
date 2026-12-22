@@ -8,7 +8,7 @@ from pathlib import Path
 
 from . import __version__
 from .extra_chars import ExtraScan, scan_trailing
-from .files import (MAX_BYTES, USER_PATHS, _excluded, classify, is_agent_folder, is_config, is_html, is_markdown,
+from .files import (MAX_BYTES, USER_PATHS, _excluded, below_agent_folder, classify, is_agent_folder, is_config, is_html, is_markdown,
                     is_named_agent_file, is_regular, is_texty, link_text, read_text, skipped_by_default, walk)
 from .markup_rules import mask_code, scan_base64, scan_markup, scan_phrases
 from .model import FileResult, Finding, Kind, Report, Severity
@@ -16,10 +16,6 @@ from .notebook import scan_notebook
 from .unicode_rules import UnicodeScan
 from .util import plural, safe
 
-_AGENT_DIRS = ("/.claude/", "/.codex/", "/.cursor/", "/.gemini/", "/.github/", "/.windsurf/", "/.roo/", "/.kiro/",
-               "/.clinerules/", "/.agents/", "/.claude-plugin/", "/.codex-plugin/", "/.cursor-plugin/",
-               "/.codeium/", "/.cline/", "/.kilocode/", "/.idx/", "/.amazonq/", "/.junie/", "/.continue/",
-               "/.augment/", "/.crush/", "/.opencode/", "/.qwen/", "/.copilot/", "/.agent/", "/.amp/")
 _AUTOLOADED = "An agent loads this file on its own, so the severity is raised one step."
 _AS_UTF8 = "Found when the file is read as UTF-8, which is how a reader sees it that does not take it for UTF-16."
 # From a second reading of the same bytes only findings that show text are taken. Read the wrong way, a file is
@@ -128,16 +124,19 @@ def _real(path: Path) -> Path:
         return path.absolute()
 
 
-def _kind(rel: str, path: Path) -> Kind:
+def _kind(rel: str, path: Path, real: Path | None = None) -> Kind:
     """Classify with the folders above the root too, so `subtext scan .claude/skills` still knows what it is reading."""
     kind = classify(rel)
     if kind in (Kind.DOCS, Kind.OTHER):
-        for full in (os.path.abspath(path).replace(os.sep, "/"), _real(path).as_posix()):
-            starts = [i for d in _AGENT_DIRS if (i := full.find(d)) != -1]
-            if starts:
-                above = classify(full[min(starts) + 1:])
-                kind = above if _KIND_RANK[above] > _KIND_RANK[kind] else kind
+        for full in below_agent_folder(path, real or _real(path)):
+            above = classify(full)
+            kind = above if _KIND_RANK[above] > _KIND_RANK[kind] else kind
     return kind
+
+
+def _texty(rel: str, path: Path, real: Path, kind: Kind) -> bool:
+    """is_texty() with the folders above the root too. `subtext scan .roo` sees rules/general, which names no agent."""
+    return is_texty(rel) or (kind in _AGENT_KINDS and any(is_texty(full) for full in below_agent_folder(path, real)))
 
 
 def _tilde(path: str, home: Path) -> str:
@@ -310,7 +309,10 @@ def run(
 
     # A file can be reached twice, by its own path and through a link. It is scanned once, under the
     # name that makes it an agent file if there is one, because that is the name an agent loads it by.
+    # Whether it is text by its name or its place is asked of every name it was met by. Were it asked of one name only,
+    # a link with a dull name could make a rules file binary.
     chosen: dict[Path, tuple[int, str, Kind]] = {}
+    texty: set[Path] = set()
     for i, (root, path, _prefix) in enumerate(targets):
         if path == root:
             # The path as it was given, when it is relative: `subtext scan docs/a.md src/a.md` must tell the two apart,
@@ -318,17 +320,19 @@ def run(
             rel = path.name if root.is_absolute() else root.as_posix()
         else:
             rel = path.relative_to(root).as_posix()
-        kind = _kind(rel, path)
         real = _real(path)
+        kind = _kind(rel, path, real)
+        if real not in texty and _texty(rel, path, real, kind):
+            texty.add(real)
         if real not in chosen or _KIND_RANK[kind] > _KIND_RANK[chosen[real][2]]:
             chosen[real] = (i, rel, kind)
 
-    for i, rel, kind in sorted(chosen.values()):
+    for real, (i, rel, kind) in sorted(chosen.items(), key=lambda item: item[1][0]):
         root, path, prefix = targets[i]
         shown = prefix + rel
         agent = kind in _AGENT_KINDS
         findings: list[Finding] = []
-        text, reason = read_text(path, is_texty(rel), head=kind is not Kind.OTHER)
+        text, reason = read_text(path, real in texty, head=kind is not Kind.OTHER)
         if reason == "binary":
             report.skipped_binary += 1
             continue

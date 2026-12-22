@@ -107,19 +107,47 @@ USER_PATHS = (
 )
 
 
-_CHECKOUTS = re.compile(r"(?:^|(?<=/))\.claude/worktrees/[^/]+/")
+# The dot-folders of agents, as they stand in a full path.
+_AGENT_DIRS = ("/.claude/", "/.codex/", "/.cursor/", "/.gemini/", "/.github/", "/.windsurf/", "/.roo/", "/.kiro/",
+               "/.clinerules/", "/.agents/", "/.claude-plugin/", "/.codex-plugin/", "/.cursor-plugin/",
+               "/.codeium/", "/.cline/", "/.kilocode/", "/.idx/", "/.amazonq/", "/.junie/", "/.continue/",
+               "/.augment/", "/.crush/", "/.opencode/", "/.qwen/", "/.copilot/", "/.agent/", "/.amp/")
+
+# Where Claude Code, Cursor and the Codex app keep the working trees they make. None of these is a folder that an agent
+# loads instructions from. A folder that is one, such as .clinerules/ or .agents/, must never be added: the name of a
+# folder in it would then decide whether its files count as agent files.
+_CHECKOUTS = re.compile(r"(?:^|(?<=/))\.(?:claude|cursor|codex)/worktrees/[^/]+/")
 
 
 def _tree(low: str) -> str:
-    """The path inside the innermost checkout that an agent keeps under .claude/worktrees/.
+    """The path inside the innermost checkout that an agent keeps under .claude/worktrees/, or in the same place for another agent.
 
     Such a folder is a whole working tree, with its own README, package.json and node_modules.
     It is not agent config, so a file in it is classified by where it lies in that tree.
+
+    Whoever writes a repository can give any folder this name. In a folder that an agent loads
+    instructions from it means nothing: .roo/rules/.claude/worktrees/x/general is a rules file.
     """
-    end = 0
+    start = 0
     for m in _CHECKOUTS.finditer(low):
-        end = m.end()
-    return low[end:]
+        before = "/" + low[start:m.start()]
+        if any("/" + d in before for d in _INSTRUCTION_DIRS if d.startswith(".")):
+            break
+        start = m.end()
+    return low[start:]
+
+
+def below_agent_folder(path: Path, real: Path) -> list[str]:
+    """The path from the outermost dot-folder of an agent on, as it was given and with its links followed.
+
+    Empty when no such folder is in it. `subtext scan .roo/rules` sees general, and this gives .roo/rules/general.
+    """
+    out = []
+    for full in dict.fromkeys((os.path.abspath(path).replace(os.sep, "/"), real.as_posix())):
+        starts = [i for d in _AGENT_DIRS if (i := full.find(d)) != -1]
+        if starts:
+            out.append(full[min(starts) + 1:])
+    return out
 
 
 def classify(rel: str) -> Kind:
