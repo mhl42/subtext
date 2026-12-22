@@ -672,12 +672,12 @@ def test_a_checkout_under_claude_worktrees_is_an_ordinary_tree(tmp_path):
     assert not loads_itself("typescript/lib/pl/diagnosticMessages.generated.json") and loads_itself("pkg/.claude/commands/x.md")
     quiet = [tree + "frontend/node_modules/typescript/lib/pl/diagnosticMessages.generated.json",
              tree + "node_modules/pkg/README.md", tree + "vendor/lib/notes.md",
-             ".claude/skills/pdf/node_modules/pkg/README.md", ".claude/node_modules/pkg/index.json",
-             ".cursor/rules/node_modules/pkg/docs.md"]
+             ".claude/skills/pdf/node_modules/pkg/README.md", ".claude/node_modules/pkg/index.json"]
     read = {tree + "README.md": Kind.DOCS, tree + "docs/config.json": Kind.OTHER, tree + "CLAUDE.md": Kind.INSTRUCTIONS,
             tree + ".claude/commands/go.md": Kind.INSTRUCTIONS, tree + "node_modules/pkg/AGENTS.md": Kind.INSTRUCTIONS,
             ".claude/skills/pdf/node_modules/pkg/CLAUDE.md": Kind.INSTRUCTIONS,
             ".claude/skills/pdf/node_modules/pkg/.claude/commands/x.md": Kind.INSTRUCTIONS,
+            ".cursor/rules/node_modules/pkg/docs.md": Kind.INSTRUCTIONS,  # Cursor loads what lies below its rules folder
             ".claude/commands/build/x.md": Kind.INSTRUCTIONS, ".claude/skills/pdf/notes.md": Kind.INSTRUCTIONS}
     for name in quiet + list(read):
         path = tmp_path / name

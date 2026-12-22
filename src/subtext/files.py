@@ -289,6 +289,18 @@ def holds_instructions(rel: str) -> bool:
     return bool(rel) and classify(rel + "/x.md") is Kind.INSTRUCTIONS
 
 
+# Folders whose files an agent loads whatever the folders below are called. A skill is not one: its agent loads SKILL.md
+# and opens the rest when it needs it, and a skill that is a program has its packages beside it.
+_LOADED_WHOLE = tuple(d for d in _INSTRUCTION_DIRS if d.startswith(".") and d != ".agents/"
+                      and not d.rstrip("/-").endswith(("/skill", "/skills"))) + (".agents/commands/", ".agents/rules/")
+
+
+def is_loaded_whole(rel: str) -> bool:
+    """True for a folder in a tree that an agent loads whole, such as .claude/rules/venv."""
+    low = "/" + _tree(rel.lower() + "/")
+    return any("/" + d in low for d in _LOADED_WHOLE)
+
+
 def is_agent_folder(rel: str) -> bool:
     """True when this folder holds agent instructions or agent config, itself or in a folder below it.
 
@@ -350,6 +362,9 @@ def walk(root: Path, excludes: list[str], include_all: bool = False, skipped: li
     that cannot be listed or an entry that cannot be looked at; "special" for a pipe, a
     socket or a device, which is never opened.
 
+    A folder on the skip list is not skipped where an agent loads it: .claude/rules/venv is
+    a folder of rules. That holds wherever the scan starts, in .claude/rules too.
+
     Folders that are skipped by default are named in skipped. They are still searched for
     the few files an agent loads by name (see loads_itself); nothing else in them is read.
 
@@ -380,6 +395,11 @@ def walk(root: Path, excludes: list[str], include_all: bool = False, skipped: li
         followed: set[tuple] = {(root.resolve(), False, _role(""))}
     except (OSError, RuntimeError):
         followed = set()
+    try:
+        above = below_agent_folder(root / "_", root.resolve() / "_")
+    except (OSError, RuntimeError):
+        above = below_agent_folder(root / "_", root.absolute() / "_")
+    above = [path[:-1] for path in above]  # what the root is to an agent, with a slash at its end
     # (folder, path shown before its entries, only files loaded by name, where the path below the skipped folder starts)
     stack: list[tuple[str, str, bool, int]] = [(os.fspath(root), "", False, 0)]
     while stack:
@@ -428,8 +448,11 @@ def walk(root: Path, excludes: list[str], include_all: bool = False, skipped: li
                 skip = not include_all and entry.name in SKIP_DIRS
                 if skip and entry.name in _VCS_DIRS:
                     continue
-                if skip and entry.name in _BUILD_NAMES and holds_instructions(inner.rsplit("/", 1)[0] if "/" in inner else ""):
-                    skip = False  # commands/build/ is a folder of commands, not build output
+                if skip:
+                    for path in (inner, *(a + inner for a in above if not start)):
+                        # commands/build/ is a folder of commands, not build output
+                        if is_loaded_whole(path) or (entry.name in _BUILD_NAMES and holds_instructions(path.rpartition("/")[0])):
+                            skip = False
                 inside = len(rel) + 1 if skip else start
                 if target is not None:
                     # A link to a folder is followed once for each thing the path can mean to an agent, and once

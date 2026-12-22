@@ -104,3 +104,23 @@ def test_a_folder_named_like_a_checkout_hides_nothing_from_an_instruction_folder
     assert classify(f".claude/worktrees/w/{inner}/README.md") is Kind.DOCS
     assert is_texty(f"{inner}/.roo/rules/general") and classify(f"{inner}/CLAUDE.md") is Kind.INSTRUCTIONS
     assert classify(f"{inner}/.{agent}/settings.json") is Kind.CONFIG
+
+
+def test_a_folder_an_agent_loads_whole_is_read_whatever_the_folders_in_it_are_called(tmp_path):
+    """.claude/rules/venv/security.md is a rule that Claude Code loads. The folder's name is on the skip list."""
+    read = [".claude/rules/venv/security.md", ".claude/rules/node_modules/x.md", ".claude/commands/.venv/go.md", ".roo/rules/a/site-packages/b.md",
+            ".claude/agents/.idea/helper.md", "vendor/pkg/.claude/rules/venv/x.md"]
+    quiet = [".claude/skills/pdf/node_modules/pkg/README.md", ".claude/skills/pdf/venv/lib/notes.md", ".agents/skills/x/node_modules/y.md",
+             ".claude/node_modules/pkg/notes.md", ".claude/rules/.git/x.md", "venv/lib/notes.md", ".claude/worktrees/w/venv/lib/notes.md"]
+    put(tmp_path, dict.fromkeys(read + quiet, COMMENT))
+    assert sorted(fr.path for fr in run([tmp_path]).files) == sorted(read)
+    assert sorted(fr.path for fr in run([tmp_path / ".claude"]).files) == sorted(n[8:] for n in read if n.startswith(".claude/"))
+    assert sorted(fr.path for fr in run([tmp_path / ".claude" / "rules"]).files) == ["node_modules/x.md", "venv/security.md"]
+    assert run([tmp_path / ".claude" / "skills"]).files_read == 0
+    assert run([tmp_path / ".claude" / "worktrees" / "w"]).files_read == 0
+
+
+def test_a_folder_of_skills_called_build_is_read_from_every_place_a_scan_can_start(tmp_path):
+    put(tmp_path, {".claude/skills/build/reference.md": COMMENT, ".claude/commands/dist/go.md": COMMENT})
+    assert run([tmp_path]).files_read == run([tmp_path / ".claude"]).files_read == 2
+    assert run([tmp_path / ".claude" / "skills"]).files_read == run([tmp_path / ".claude" / "commands"]).files_read == 1
