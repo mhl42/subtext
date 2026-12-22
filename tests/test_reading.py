@@ -153,6 +153,9 @@ def link(src, target, directory=False):
     except (OSError, NotImplementedError):
         pass
     if directory and os.name == "nt":
+        # A junction holds a full path, and mklink reads a relative one from the folder it is run in. A symbolic
+        # link reads it from the folder the link is in, so the target is joined to that folder.
+        target = os.path.join(os.path.dirname(src), target)
         done = subprocess.run(["cmd", "/c", "mklink", "/J", str(src), str(target)], capture_output=True)
         if done.returncode == 0:
             return
@@ -669,12 +672,12 @@ def test_a_checkout_under_claude_worktrees_is_an_ordinary_tree(tmp_path):
     assert not loads_itself("typescript/lib/pl/diagnosticMessages.generated.json") and loads_itself("pkg/.claude/commands/x.md")
     quiet = [tree + "frontend/node_modules/typescript/lib/pl/diagnosticMessages.generated.json",
              tree + "node_modules/pkg/README.md", tree + "vendor/lib/notes.md",
-             ".claude/skills/pdf/node_modules/pkg/README.md", ".claude/node_modules/pkg/index.json",
-             ".cursor/rules/node_modules/pkg/docs.md"]
+             ".claude/skills/pdf/node_modules/pkg/README.md", ".claude/node_modules/pkg/index.json"]
     read = {tree + "README.md": Kind.DOCS, tree + "docs/config.json": Kind.OTHER, tree + "CLAUDE.md": Kind.INSTRUCTIONS,
             tree + ".claude/commands/go.md": Kind.INSTRUCTIONS, tree + "node_modules/pkg/AGENTS.md": Kind.INSTRUCTIONS,
             ".claude/skills/pdf/node_modules/pkg/CLAUDE.md": Kind.INSTRUCTIONS,
             ".claude/skills/pdf/node_modules/pkg/.claude/commands/x.md": Kind.INSTRUCTIONS,
+            ".cursor/rules/node_modules/pkg/docs.md": Kind.INSTRUCTIONS,  # Cursor loads what lies below its rules folder
             ".claude/commands/build/x.md": Kind.INSTRUCTIONS, ".claude/skills/pdf/notes.md": Kind.INSTRUCTIONS}
     for name in quiet + list(read):
         path = tmp_path / name
@@ -808,6 +811,50 @@ def test_a_closed_folder_is_not_read_and_is_no_traceback(tmp_path, capsys):
     finally:
         os.chmod(home / ".claude", 0o755)
         os.chmod(project / "closed", 0o755)
+
+
+def test_a_user_folder_that_cannot_be_listed_is_named_as_it_is(tmp_path, monkeypatch, capsys):
+    """With --user, ~/.claude/skills was named "~/.claude/skills/." when it could not be listed: the path that stands
+    for the folder itself was joined to its name. A folder below it was named as it is."""
+    home = tmp_path / "home"
+    project = tmp_path / "project"
+    for folder in (".claude/skills/pdf", ".claude/commands/deep"):
+        (home / folder).mkdir(parents=True)
+    (home / ".claude" / "skills" / "pdf" / "SKILL.md").write_bytes(COMMENT)
+    (home / ".claude" / "commands" / "deep" / "go.md").write_bytes(COMMENT)
+    project.mkdir()
+    real_scandir = os.scandir
+
+    def refuse(path):
+        if os.path.basename(path) in ("skills", "deep"):
+            raise PermissionError(13, "Permission denied")
+        return real_scandir(path)
+
+    monkeypatch.setattr(files_module.os, "scandir", refuse)
+    report = run([project], user=True, home=home)
+    assert sorted(report.not_read) == [("~/.claude/commands/deep", "unreadable", "folder"), ("~/.claude/skills", "unreadable", "folder")]
+    assert (report.files_read, report.errors) == (0, 2)
+    assert main(["scan", str(project), "--user", "--home", str(home), "--fail-on", "low"]) == 2
+    assert "2 unreadable (~/.claude/skills: folder, ~/.claude/commands/deep: folder)" in capsys.readouterr().out
+    for fmt in ("md", "json", "sarif"):
+        assert main(["scan", str(project), "--user", "--home", str(home), "--format", fmt]) == 2
+        out = capsys.readouterr().out
+        assert "~/.claude/skills" in out and "skills/." not in out, fmt
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="needs named pipes")
+def test_a_pipe_at_a_user_path_is_named_as_it_is(tmp_path, capsys):
+    """With --user, a pipe at ~/.claude/CLAUDE.md was named "~/.claude/CLAUDE.md/.". It is not opened, as before."""
+    home = tmp_path / "home"
+    project = tmp_path / "project"
+    (home / ".claude").mkdir(parents=True)
+    project.mkdir()
+    os.mkfifo(home / ".claude" / "CLAUDE.md")
+    report = run([project], user=True, home=home)
+    assert report.not_read == [("~/.claude/CLAUDE.md", "unreadable", "not a file or a folder")]
+    assert (report.files_read, report.errors) == (0, 1)
+    assert main(["scan", str(project), "--user", "--home", str(home), "--fail-on", "low"]) == 2
+    assert "1 unreadable (~/.claude/CLAUDE.md: not a file or a folder)" in capsys.readouterr().out
 
 
 def test_a_link_out_of_the_folder_says_what_the_link_says_and_no_more(tmp_path, capsys):
