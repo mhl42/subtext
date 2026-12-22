@@ -26,6 +26,29 @@ subtext reads a repository and reports the text a person is not shown.
 - **Safe to print.** No invisible character ever reaches a report. Hidden text is shown as plain characters, and anything unprintable as `<U+200B>`. In the Markdown report, text from a file sits in a code span, so none of it is rendered as a link, an image or HTML. That goes for the pieces of a file that end up in the title of a finding too. No line of a report starts with `::` or holds `##[` because of a file name or a piece of a file, so a report printed in a CI job is not read as a command to the job's log.
 - **Nothing to install around it.** Python 3.11 or later, standard library only.
 
+## Contributors
+
+subtext is built by these people.
+
+<table>
+  <tr>
+    <td align="center">
+      <a href="https://github.com/MarioPoneder"><img src="https://github.com/MarioPoneder.png?size=160" width="80" height="80" alt=""><br><b>Mario Poneder</b></a><br>
+      <a href="https://github.com/mhl42/subtext/commits?author=MarioPoneder">@MarioPoneder</a>
+    </td>
+    <td align="center">
+      <a href="https://github.com/christianvari"><img src="https://github.com/christianvari.png?size=160" width="80" height="80" alt=""><br><b>Christian Vari</b></a><br>
+      <a href="https://github.com/mhl42/subtext/commits?author=christianvari">@christianvari</a>
+    </td>
+    <td align="center">
+      <a href="https://github.com/stbeyer"><img src="https://github.com/stbeyer.png?size=160" width="80" height="80" alt=""><br><b>Stefan Beyer</b></a><br>
+      <a href="https://github.com/mhl42/subtext/commits?author=stbeyer">@stbeyer</a>
+    </td>
+  </tr>
+</table>
+
+The [contributors page](https://github.com/mhl42/subtext/graphs/contributors) has every commit.
+
 ## Quick start
 
 ```bash
